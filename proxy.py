@@ -604,8 +604,65 @@ def apply_devicecmd_acks(sb: Client, sn: Optional[str], acks: List[Tuple[int, in
             print(f'[iclock/devicecmd] update exception id={cmd_id}:', err)
 
 
+_CAPABILITY_PARAM_KEYS = (
+    'pushver',
+    'pushversion',
+    'biophotofun',
+    'biodatafun',
+    'userpicurlfunon',
+    'multibiodatasupport',
+    'multibiophotosupport',
+    'multibioversion',
+    'maxmultibiodatacount',
+    'maxmultibiophotocount',
+)
+_INFO_FIELD_LABELS = (
+    'firmware',
+    'users',
+    'fingerprints',
+    'attRecords',
+    'ip',
+    'fpVersion',
+    'faceVersion',
+    'faceTemplates',
+    'supportFlags',  # position 1=fingerprint, 2=face, 3=user picture
+)
+
+
+def _redact_secrets(text: str) -> str:
+    return re.sub(r'(authKey\s*=\s*)[^,&\s]+', r'\1<redacted>', text, flags=re.IGNORECASE)
+
+
+def log_device_capabilities(source: str) -> None:
+    """Log-only: what the device reports about itself (push version, photo/face support).
+
+    Fires only on requests that carry registration data (options=all, pushver, INFO),
+    so normal polls stay quiet. Never changes the response or raises.
+    """
+    try:
+        args = request.args
+        lowered = {k.lower(): v for k, v in args.items()}
+        if not ({'options', 'pushver', 'info'} & set(lowered)):
+            return
+        sn = args.get('SN')
+        print(f'[iclock/capabilities] {source} SN={sn!r} query args:', dict(args))
+
+        caps = {k: lowered[k] for k in _CAPABILITY_PARAM_KEYS if k in lowered}
+        if caps:
+            print(f'[iclock/capabilities] SN={sn!r} photo/face params:', caps)
+
+        info = lowered.get('info')
+        if info:
+            parts = [p.strip() for p in info.split(',')]
+            parsed = dict(zip(_INFO_FIELD_LABELS, parts))
+            print(f'[iclock/capabilities] SN={sn!r} INFO parsed:', parsed)
+    except Exception as err:
+        print('[iclock/capabilities] logging failed:', err)
+
+
 def handle_iclock_cdata_get() -> Response:
     sn = request.args.get('SN')
+    log_device_capabilities('GET')
 
     sb = get_supabase()
     if sn and sb:
@@ -755,6 +812,8 @@ def handle_iclock_cdata_post() -> Response:
     print('[iclock/cdata POST] incoming', {
         'sn': sn,
         'table': table,
+        # Security-PUSH dialect uploads use table=tabledata&tablename=biodata|biophoto|userpic
+        'tablename': request.args.get('tablename'),
         'bodyLength': len(raw_data),
         'bodyPreview': raw_preview,
         'hasTabDelimiters': '\t' in raw_data,
@@ -1170,6 +1229,22 @@ def iclock_cdata():
 @app.route('/iclock/getrequest.aspx', methods=['GET'], strict_slashes=False)
 def iclock_getrequest():
     return handle_iclock_cdata_get()
+
+
+@app.route('/iclock/registry', methods=['POST'], strict_slashes=False)
+def iclock_registry():
+    """Log-only. Security-PUSH devices POST their capabilities here (BioPhotoFun etc.).
+
+    Still answers 404 exactly like the unmatched route did before, so device behaviour
+    is unchanged; this only records what the device sent.
+    """
+    sn = request.args.get('SN')
+    body = request.get_data(as_text=True) or ''
+    print(
+        f'[iclock/registry] SN={sn!r} bodyLength={len(body)} body:',
+        _redact_secrets(body[:3000]).replace('\r', '\\r').replace('\n', '\\n'),
+    )
+    return Response('Not Found', status=404, mimetype='text/plain')
 
 
 @app.route('/iclock/devicecmd', methods=['POST'], strict_slashes=False)
