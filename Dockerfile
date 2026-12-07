@@ -21,6 +21,7 @@ ENV START_OPENWA=true
 
 WORKDIR /app
 
-EXPOSE 8080
-
-CMD ["/start.sh"]
+# The OpenWA image wraps every command in an entrypoint that drops to the
+# openwa user. This script must stay root so it can write the nginx config.
+USER root
+ENTRYPOINT ["/start.sh"]
