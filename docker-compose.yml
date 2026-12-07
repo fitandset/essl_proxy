@@ -7,6 +7,8 @@ services:
     environment:
       PORT: "8080"
       ESSL_PORT: "10001"
+      # The image can start OpenWA itself. Locally the openwa service below does that.
+      START_OPENWA: "false"
 
   openwa:
     image: ghcr.io/rmyndharis/openwa:latest

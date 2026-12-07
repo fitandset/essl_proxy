@@ -30,8 +30,18 @@ curl -X POST http://localhost:2785/api/sessions/SESSION_ID/messages/send-text -H
 
 Create the session in the dashboard first. `SESSION_ID` is the id OpenWA shows for it.
 
-## Render (ESSL only)
+## Render (one service)
 
-This image is the ESSL proxy only. Leave Render’s `PORT` as-is. Set `ESSL_PORT` to `10001` if you set it at all. Do not set `WA_PORT` or `BASE_PATH`.
+The image starts the door proxy and OpenWA in the same container. Leave Render’s `PORT` as-is. Set `ESSL_PORT` to `10001` if you set it at all.
 
-OpenWA is the second Compose service. Deploy it on its own host when you want it online. Do not run it in the ESSL container.
+On the public address:
+
+| Path | App |
+|------|-----|
+| `/iclock/...` | Door proxy |
+| `/health` | Door proxy health check |
+| `/` and `/api/...` | OpenWA |
+
+`OPENWA_BASE_URL` is that public address, with no port and no path. The first boot writes the API key to `/app/data/.api-key` inside the container. There is no disk yet, so a deploy clears the WhatsApp login and that key. Scan the QR again and copy the new key.
+
+Local Compose still runs OpenWA as its own container and sets `START_OPENWA=false` on the door proxy.

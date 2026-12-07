@@ -1,18 +1,25 @@
-FROM python:3.12-slim-bookworm
+# One image for Render: OpenWA and the ESSL proxy share this container.
+# Local Compose sets START_OPENWA=false and runs OpenWA as its own service.
+FROM ghcr.io/rmyndharis/openwa:latest
+
+USER root
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends nginx ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+  && apt-get install -y --no-install-recommends python3 python3-venv nginx ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && python3 -m venv /opt/essl-venv \
+  && rm -f /etc/nginx/sites-enabled/default
+
+COPY requirements.txt /essl/requirements.txt
+RUN /opt/essl-venv/bin/pip install --no-cache-dir -r /essl/requirements.txt
+
+COPY proxy.py /essl/proxy.py
+COPY start.sh /start.sh
+RUN chmod +x /start.sh
+
+ENV START_OPENWA=true
 
 WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY proxy.py .
-COPY start.sh /start.sh
-RUN chmod +x /start.sh \
-  && rm -f /etc/nginx/sites-enabled/default
 
 EXPOSE 8080
 
