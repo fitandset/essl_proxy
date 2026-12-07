@@ -1,44 +1,37 @@
-# Local Docker (ESSL + WhatsApp)
+# Local Docker (ESSL + OpenWA)
 
-Test **on your PC only**. Do not deploy this to the live `essl_proxy` Render service until it works here.
+Test on your PC. Do not point live `essl.fitandset.com` at this until you have tested.
 
 ## What you get
 
 | URL | App |
 |-----|-----|
-| http://localhost:8080/iclock/... | ESSL (unchanged paths) |
-| http://localhost:8080/wa/health | WhatsApp health |
-| http://localhost:8080/wa/sessions/qr | WhatsApp QR |
+| http://localhost:8080/iclock/... | ESSL device proxy |
+| http://localhost:2785 | OpenWA dashboard and API |
+| http://localhost:2785/api/docs | OpenWA API docs |
+
+OpenWA uses the published image `ghcr.io/rmyndharis/openwa` with `ENGINE_TYPE=baileys`. Session data stays in `openwa-data/` on this machine. It does not use the old Bailey login.
 
 ## Run
 
 1. Docker Desktop is running.
-2. Stop `npm run dev` in bailey_whatsapp (one WhatsApp session at a time).
-3. From this folder (`essl_proxy`):
+2. From this folder (`essl_proxy`):
 
 ```bash
 docker compose up --build
 ```
 
-4. Open the QR page above and link the number.
+3. Open http://localhost:2785 and link a dedicated gym number (WhatsApp → Linked Devices → scan the QR).
+4. The first boot writes an admin API key to `openwa-data/.api-key`. Read that file and use it as the `X-API-Key` header.
 
-`whatsapp/.env` must exist (Supabase service role + session settings). Compose sets `PORT=8080` so nginx listens on 8080; gunicorn uses `ESSL_PORT=10001` and WhatsApp uses `WA_PORT=3001`.
+```bash
+curl -X POST http://localhost:2785/api/sessions/SESSION_ID/messages/send-text -H "Content-Type: application/json" -H "X-API-Key: YOUR_API_KEY" -d "{\"chatId\":\"91xxxxxxxxxx@c.us\",\"text\":\"Hello\"}"
+```
 
-## Render (live) — do not set PORT yourself
+Create the session in the dashboard first. `SESSION_ID` is the id OpenWA shows for it.
 
-Leave Render’s `PORT` as-is (often `10000`). Nginx binds that. Set these on the service:
+## Render (ESSL only)
 
-| Variable | Value |
-|----------|--------|
-| `PORT` | leave Render’s value |
-| `ESSL_PORT` | `10001` |
-| `WA_PORT` | `3001` |
-| `BASE_PATH` | `/wa` |
+This image is the ESSL proxy only. Leave Render’s `PORT` as-is. Set `ESSL_PORT` to `10001` if you set it at all. Do not set `WA_PORT` or `BASE_PATH`.
 
-`start.sh` also refuses to let gunicorn/Node bind the same port as nginx if someone forgets `ESSL_PORT`.
-
-If WhatsApp Node exits, `start.sh` restarts **only Node** (5s delay). Gunicorn/ESSL keeps running. A full Render restart still recycles the whole container.
-
-## Enquiry notify later
-
-Call `https://YOUR-HOST/wa/sessions/send` (not `/sessions/send` on the ESSL root).
+OpenWA is the second Compose service. Deploy it on its own host when you want it online. Do not run it in the ESSL container.

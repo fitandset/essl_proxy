@@ -2,10 +2,7 @@
 __pycache__
 *.pyc
 .env
-whatsapp/node_modules
-whatsapp/.env
-whatsapp/dist
-whatsapp/auth
+openwa-data
 *.log
 .dockerignore
 DOCKER.md
